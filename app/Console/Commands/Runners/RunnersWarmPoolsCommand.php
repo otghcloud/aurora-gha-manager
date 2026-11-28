@@ -3,6 +3,7 @@
 namespace App\Console\Commands\Runners;
 
 use App\Jobs\ProvisionRunnerJob;
+use App\Models\Infrastructure\Environment;
 use App\Models\Infrastructure\ProxmoxTarget;
 use App\Models\Pools\Pool;
 use App\Services\Provisioning\TargetSelector;
@@ -39,8 +40,10 @@ class RunnersWarmPoolsCommand extends Command
         $totalDispatched = 0;
 
         foreach ($pools as $pool) {
-            $dispatched = $this->evaluatePool($pool, $targetSelector);
-            $totalDispatched += $dispatched;
+            foreach ($pool->environments()->where('enabled', true)->get() as $environment) {
+                $dispatched = $this->evaluatePool($pool, $environment, $targetSelector);
+                $totalDispatched += $dispatched;
+            }
         }
 
         if ($totalDispatched > 0) {
@@ -52,7 +55,7 @@ class RunnersWarmPoolsCommand extends Command
         return self::SUCCESS;
     }
 
-    private function evaluatePool(Pool $pool, TargetSelector $targetSelector): int
+    private function evaluatePool(Pool $pool, Environment $environment, TargetSelector $targetSelector): int
     {
         $template = $pool->runnerTemplate;
         if ($template === null) {
@@ -74,13 +77,17 @@ class RunnersWarmPoolsCommand extends Command
 
         // Each node is topped up to its own minimum; there is no pool-wide pot to distribute.
         foreach ($targets as $target) {
-            $dispatched += $this->dispatchFor($pool, $target, $pool->warmRunnersToSpawnOn($target));
+            $needed = max(0, min(
+                $pool->minIdleRunnersOn($target) - $pool->idleAndSpawningRunnerCountOnForEnvironment($target, $environment),
+                $pool->availableCapacityOnForEnvironment($target, $environment),
+            ));
+            $dispatched += $this->dispatchFor($pool, $environment, $target, $needed);
         }
 
         return $dispatched;
     }
 
-    private function dispatchFor(Pool $pool, ProxmoxTarget $target, int $toSpawn): int
+    private function dispatchFor(Pool $pool, Environment $environment, ProxmoxTarget $target, int $toSpawn): int
     {
         if ($toSpawn <= 0) {
             return 0;
@@ -88,7 +95,7 @@ class RunnersWarmPoolsCommand extends Command
 
         for ($i = 0; $i < $toSpawn; $i++) {
             ProvisionRunnerJob::dispatch(
-                environmentId: $pool->environment_id,
+                environmentId: $environment->id,
                 poolId: $pool->id,
                 proxmoxTargetId: $target->id,
             );

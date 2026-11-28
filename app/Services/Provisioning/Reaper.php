@@ -197,7 +197,7 @@ class Reaper
         $poolName = is_array($metadata) ? ($metadata['pool'] ?? null) : null;
         $environmentSlug = is_array($metadata) ? ($metadata['environment'] ?? null) : null;
 
-        if (! is_string($runnerName) || ! is_string($poolName) || $environmentSlug !== $this->environment->slug) {
+        if (! is_string($runnerName) || ! is_string($poolName) || $environmentSlug === null) {
             Log::warning('Destroying a tagged VM that carries no usable metadata', ['vmid' => $vmid]);
 
             try {
@@ -206,6 +206,12 @@ class Reaper
                 Log::error('Could not destroy an unrecognised VM', ['vmid' => $vmid, 'error' => $e->getMessage()]);
             }
 
+            return false;
+        }
+
+        // A cluster target is reconciled separately for every environment. A VM carrying another
+        // environment's metadata belongs to that environment's reaper and must never be destroyed here.
+        if (! is_string($environmentSlug) || $environmentSlug !== $this->environment->slug) {
             return false;
         }
 
@@ -305,7 +311,8 @@ class Reaper
 
         $pool->loadMissing('proxmoxTargets');
 
-        return $pool->idleAndSpawningRunnerCountOn($runner->proxmoxTarget) <= $pool->minIdleRunnersOn($runner->proxmoxTarget);
+        return $pool->idleAndSpawningRunnerCountOnForEnvironment($runner->proxmoxTarget, $this->environment)
+            <= $pool->minIdleRunnersOn($runner->proxmoxTarget);
     }
 
     /**

@@ -62,6 +62,15 @@ class ProvisionRunnerJob implements ShouldQueue
             return;
         }
 
+        if (! $pool->environments()->whereKey($environment->id)->exists()) {
+            Log::warning('Dropping provisioning job for a pool not shared with this environment', [
+                'environment' => $environment->slug,
+                'pool' => $pool->id,
+            ]);
+
+            return;
+        }
+
         try {
             $target = $this->proxmoxTargetId === null ? null : ProxmoxTarget::find($this->proxmoxTargetId);
 

@@ -58,7 +58,7 @@
 							<a class="btn btn-sm btn-outline-primary" href="{{ route('templates.show', $template) }}">View details</a>
 							<div class="d-flex gap-2">
 								<a class="btn btn-sm btn-outline-secondary" href="{{ route('templates.edit', $template) }}">Edit</a>
-								<a class="btn btn-sm btn-outline-danger" data-action="delete-modal" data-message="Delete {{ $template->name }}?" data-url="{{ route('templates.destroy', $template) }}" href="#">Delete</a>
+								<a class="btn btn-sm btn-outline-danger" data-action="delete-modal" data-delete-message="Delete {{ $template->name }}?" href="{{ route('templates.destroy', $template) }}">Delete</a>
 							</div>
 						</div>
 					</div>

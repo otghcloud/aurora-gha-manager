@@ -128,6 +128,33 @@ class ReaperDecisionsTest extends TestCase
         $this->assertNull($this->reasonFor($runner->fresh(), busy: true));
     }
 
+    public function test_reconciliation_ignores_a_vm_owned_by_another_environment(): void
+    {
+        $proxmox = $this->createMock(ProxmoxClient::class);
+        $proxmox->method('clusterVms')->willReturn([
+            901 => ['vmid' => 901, 'name' => 'gha-production-two', 'tags' => ProxmoxClient::MANAGED_TAG],
+        ]);
+        $proxmox->method('config')->willReturn([
+            'description' => json_encode([
+                'runner_name' => 'gha-production-two',
+                'pool' => 'ubuntu-slim',
+                'environment' => 'production-two',
+            ], JSON_THROW_ON_ERROR),
+        ]);
+        $proxmox->expects($this->never())->method('destroy');
+
+        $reaper = new Reaper(
+            $this->environment,
+            $this->target,
+            $proxmox,
+            $this->createMock(GitHubClient::class),
+            $this->createMock(Provisioner::class),
+        );
+
+        $this->assertSame(0, $reaper->reconcile());
+        $this->assertDatabaseMissing('runners', ['vmid' => 901]);
+    }
+
     public function test_a_vm_in_the_template_range_is_never_reconciled(): void
     {
         $proxmox = $this->createMock(ProxmoxClient::class);

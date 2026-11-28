@@ -27,6 +27,8 @@ class PoolRequest extends FormRequest
 
         return [
             'environment_id' => ['required', 'exists:environments,id'],
+            'environment_ids' => ['required', 'array', 'min:1'],
+            'environment_ids.*' => ['integer', 'distinct', 'exists:environments,id'],
             'runner_template_id' => ['required', 'exists:runner_templates,id'],
             'name' => [
                 'required', 'string', 'max:255', 'alpha_dash',
@@ -81,7 +83,15 @@ class PoolRequest extends FormRequest
     /** Normalize target limits before validation. */
     protected function prepareForValidation(): void
     {
+        $environmentIds = $this->input('environment_ids');
+        if (! is_array($environmentIds)) {
+            $environmentIds = $this->input('environment_id') === null ? [] : [(int) $this->input('environment_id')];
+        }
+        $environmentIds = array_values(array_unique(array_map('intval', $environmentIds)));
+
         $this->merge([
+            'environment_id' => $environmentIds[0] ?? null,
+            'environment_ids' => $environmentIds,
             'enabled' => $this->boolean('enabled'),
             'labels' => $this->normaliseLabels(),
             'nodes' => $this->normaliseNodes(),

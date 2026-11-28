@@ -5,13 +5,19 @@
 	<div class="card-body">
 		<div class="row g-3">
 			<div class="col-md-6">
-				<label class="form-label required" for="environment_id">Environment</label>
-				<select class="form-select" id="environment_id" name="environment_id" required>
-					<option value="">Select an environment</option>
+				<label class="form-label required">Shared environments</label>
+				@php($selectedEnvironmentIds = old('environment_ids', $pool->exists ? $pool->environments->pluck('id')->all() : [$pool->environment_id]))
+				<div class="row g-2">
 					@foreach ($environments as $environment)
-						<option value="{{ $environment->id }}" @selected(old('environment_id', $pool->environment_id) == $environment->id)>{{ $environment->name }}</option>
+						<div class="col-md-6">
+							<label class="form-check">
+								<input class="form-check-input" type="checkbox" name="environment_ids[]" value="{{ $environment->id }}" @checked(in_array($environment->id, array_map('intval', $selectedEnvironmentIds)))>
+								<span class="form-check-label">{{ $environment->name }}</span>
+							</label>
+						</div>
 					@endforeach
-				</select>
+				</div>
+				@error('environment_ids')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
 			</div>
 			<div class="col-md-6">
 				<label class="form-label required" for="runner_template_id">Template</label>

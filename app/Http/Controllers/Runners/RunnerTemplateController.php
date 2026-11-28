@@ -74,11 +74,14 @@ class RunnerTemplateController extends Controller
     public function store(RunnerTemplateRequest $request): RedirectResponse
     {
         $data = $request->validated();
+        $environmentIds = $data['environment_ids'];
         $targetIds = $data['target_ids'] ?? [];
         $mappings = $data['mappings'] ?? [];
-        unset($data['target_ids'], $data['mappings']);
+        unset($data['target_ids'], $data['mappings'], $data['environment_ids']);
+        $data['environment_id'] = (int) $environmentIds[0];
 
         $template = RunnerTemplate::create($data);
+        $template->environments()->sync($environmentIds);
         $this->syncMappings($template, $targetIds, $mappings);
 
         return redirect()
@@ -134,11 +137,14 @@ class RunnerTemplateController extends Controller
     public function update(RunnerTemplateRequest $request, RunnerTemplate $runnerTemplate): RedirectResponse
     {
         $data = $request->validated();
+        $environmentIds = $data['environment_ids'];
         $targetIds = $data['target_ids'] ?? [];
         $mappings = $data['mappings'] ?? [];
-        unset($data['target_ids'], $data['mappings']);
+        unset($data['target_ids'], $data['mappings'], $data['environment_ids']);
+        $data['environment_id'] = (int) $environmentIds[0];
 
         $runnerTemplate->update($data);
+        $runnerTemplate->environments()->sync($environmentIds);
         $this->syncMappings($runnerTemplate, $targetIds, $mappings);
 
         return redirect()

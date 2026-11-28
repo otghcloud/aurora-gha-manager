@@ -28,6 +28,15 @@ class RunnerTemplate extends Model
 
     protected $guarded = ['id'];
 
+    protected static function booted(): void
+    {
+        static::created(function (RunnerTemplate $template): void {
+            if ($template->environment_id !== null) {
+                $template->environments()->syncWithoutDetaching([$template->environment_id]);
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -113,6 +122,13 @@ class RunnerTemplate extends Model
     public function environment(): BelongsTo
     {
         return $this->belongsTo(Environment::class);
+    }
+
+    /** @return BelongsToMany<Environment, $this> Environments that may use this template. */
+    public function environments(): BelongsToMany
+    {
+        return $this->belongsToMany(Environment::class, 'environment_runner_template')
+            ->withTimestamps();
     }
 
     /** @return BelongsTo<Credential, $this> Build credential. */

@@ -150,6 +150,39 @@ class RunnerTemplateMappingTest extends TestCase
             ->assertSee('mapped nodes');
     }
 
+    public function test_template_card_delete_action_targets_the_template_and_uses_the_confirmation_dialog(): void
+    {
+        app(SettingsRepository::class)->set('installed_at', now()->toIso8601String());
+        $this->actingAs(User::factory()->create());
+
+        $account = GitHubAccount::create([
+            'account_type' => 'organization', 'login' => 'example',
+            'github_token' => 'token', 'github_webhook_secret' => 'secret',
+        ]);
+        $environment = Environment::create(['name' => 'Production', 'slug' => 'production', 'github_account_id' => $account->id]);
+        $template = RunnerTemplate::create(['environment_id' => $environment->id, 'name' => 'Ubuntu "Slim"', 'os' => 'linux']);
+        $other = RunnerTemplate::create(['environment_id' => $environment->id, 'name' => 'Ubuntu Other', 'os' => 'linux']);
+
+        $response = $this->get(route('templates.index'))->assertOk();
+        $document = new \DOMDocument;
+        @$document->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($document);
+        $actions = $xpath->query('//a[@data-action="delete-modal"]');
+
+        $this->assertCount(2, $actions);
+        $this->assertSame(route('templates.destroy', $template), $actions->item(0)->getAttribute('href'));
+        $this->assertSame('Delete Ubuntu "Slim"?', $actions->item(0)->getAttribute('data-delete-message'));
+        $this->assertSame(route('templates.destroy', $other), $actions->item(1)->getAttribute('href'));
+        $this->assertCount(1, $xpath->query('//div[@id="delete-modal"]//form[@method="POST"]//input[@name="_method" and @value="DELETE"]'));
+        $this->assertCount(1, $xpath->query('//div[@id="delete-modal"]//form//input[@name="_token"]'));
+
+        $this->delete(route('templates.destroy', $template))
+            ->assertRedirect(route('templates.index'))
+            ->assertSessionHas('success', 'Template deleted.');
+        $this->assertDatabaseMissing('runner_templates', ['id' => $template->id]);
+        $this->assertDatabaseHas('runner_templates', ['id' => $other->id]);
+    }
+
     public function test_build_now_rejects_an_unconfigured_node_without_server_error(): void
     {
         app(SettingsRepository::class)->set('installed_at', now()->toIso8601String());

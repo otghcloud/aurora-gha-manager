@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -53,6 +54,20 @@ class Environment extends Model
     public function pools(): HasMany
     {
         return $this->hasMany(Pool::class);
+    }
+
+    /** @return BelongsToMany<RunnerTemplate, $this> Templates shared with this environment. */
+    public function sharedRunnerTemplates(): BelongsToMany
+    {
+        return $this->belongsToMany(RunnerTemplate::class, 'environment_runner_template')
+            ->withTimestamps();
+    }
+
+    /** @return BelongsToMany<Pool, $this> Pools shared with this environment. */
+    public function sharedPools(): BelongsToMany
+    {
+        return $this->belongsToMany(Pool::class, 'environment_pool')
+            ->withTimestamps();
     }
 
     /** @return HasMany<Runner, $this> Tracked runners. */
@@ -111,7 +126,7 @@ class Environment extends Model
             return null;
         }
 
-        return $this->pools()
+        return $this->sharedPools()
             ->where('enabled', true)
             ->get()
             ->filter(function (Pool $pool) use ($wanted): bool {

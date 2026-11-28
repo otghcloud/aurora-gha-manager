@@ -39,7 +39,12 @@ class PoolController extends Controller
     /** Persist a new runner pool. */
     public function store(PoolRequest $request): RedirectResponse
     {
-        $pool = Pool::create($request->safe()->except('nodes'));
+        $data = $request->validated();
+        $environmentIds = $data['environment_ids'];
+        unset($data['environment_ids']);
+        $data['environment_id'] = (int) $environmentIds[0];
+        $pool = Pool::create(collect($data)->except('nodes')->all());
+        $pool->environments()->sync($environmentIds);
         $pool->proxmoxTargets()->sync($request->nodeLimits());
 
         return redirect()
@@ -68,7 +73,12 @@ class PoolController extends Controller
     /** Update an existing runner pool. */
     public function update(PoolRequest $request, Pool $pool): RedirectResponse
     {
-        $pool->update($request->safe()->except('nodes'));
+        $data = $request->validated();
+        $environmentIds = $data['environment_ids'];
+        unset($data['environment_ids']);
+        $data['environment_id'] = (int) $environmentIds[0];
+        $pool->update(collect($data)->except('nodes')->all());
+        $pool->environments()->sync($environmentIds);
         $pool->proxmoxTargets()->sync($request->nodeLimits());
 
         return redirect()

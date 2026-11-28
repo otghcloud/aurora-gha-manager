@@ -25,6 +25,15 @@ class Pool extends Model
 
     protected $guarded = ['id'];
 
+    protected static function booted(): void
+    {
+        static::created(function (Pool $pool): void {
+            if ($pool->environment_id !== null) {
+                $pool->environments()->syncWithoutDetaching([$pool->environment_id]);
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -40,6 +49,13 @@ class Pool extends Model
     public function environment(): BelongsTo
     {
         return $this->belongsTo(Environment::class);
+    }
+
+    /** @return BelongsToMany<Environment, $this> Environments that may use this pool. */
+    public function environments(): BelongsToMany
+    {
+        return $this->belongsToMany(Environment::class, 'environment_pool')
+            ->withTimestamps();
     }
 
     /** @return BelongsTo<RunnerTemplate, $this> Source runner template. */
@@ -124,24 +140,49 @@ class Pool extends Model
 
     public function activeRunnerCountOn(ProxmoxTarget $target): int
     {
-        return $this->runners()
+        return $this->activeRunnerCountOnForEnvironment($target);
+    }
+
+    public function activeRunnerCountOnForEnvironment(ProxmoxTarget $target, ?Environment $environment = null): int
+    {
+        $query = $this->runners()
             ->where('proxmox_target_id', $target->getKey())
-            ->whereIn('state', RunnerState::activeValues())
-            ->count();
+            ->whereIn('state', RunnerState::activeValues());
+
+        if ($environment !== null) {
+            $query->where('environment_id', $environment->id);
+        }
+
+        return $query->count();
     }
 
     public function idleAndSpawningRunnerCountOn(ProxmoxTarget $target): int
     {
-        return $this->runners()
+        return $this->idleAndSpawningRunnerCountOnForEnvironment($target);
+    }
+
+    public function idleAndSpawningRunnerCountOnForEnvironment(ProxmoxTarget $target, ?Environment $environment = null): int
+    {
+        $query = $this->runners()
             ->where('proxmox_target_id', $target->getKey())
-            ->whereIn('state', [RunnerState::Spawning->value, RunnerState::Idle->value])
-            ->count();
+            ->whereIn('state', [RunnerState::Spawning->value, RunnerState::Idle->value]);
+
+        if ($environment !== null) {
+            $query->where('environment_id', $environment->id);
+        }
+
+        return $query->count();
     }
 
     /** Return available runner capacity on the target. */
     public function availableCapacityOn(ProxmoxTarget $target): int
     {
         return max(0, $this->maxConcurrentOn($target) - $this->activeRunnerCountOn($target));
+    }
+
+    public function availableCapacityOnForEnvironment(ProxmoxTarget $target, Environment $environment): int
+    {
+        return max(0, $this->maxConcurrentOn($target) - $this->activeRunnerCountOnForEnvironment($target, $environment));
     }
 
     /** Whether another runner can be spawned on the target. */

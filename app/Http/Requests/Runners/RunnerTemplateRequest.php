@@ -30,6 +30,8 @@ class RunnerTemplateRequest extends FormRequest
 
         return [
             'environment_id' => ['required', 'exists:environments,id'],
+            'environment_ids' => ['required', 'array', 'min:1'],
+            'environment_ids.*' => ['integer', 'distinct', 'exists:environments,id'],
             'target_ids' => ['array'],
             'target_ids.*' => ['integer', 'exists:proxmox_targets,id', 'distinct'],
             'mappings' => ['array'],
@@ -55,6 +57,11 @@ class RunnerTemplateRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $entry = app(TemplateCatalog::class)->entryForId($this->input('template_catalog_id'));
+        $environmentIds = $this->input('environment_ids');
+        if (! is_array($environmentIds)) {
+            $environmentIds = $this->input('environment_id') === null ? [] : [(int) $this->input('environment_id')];
+        }
+        $environmentIds = array_values(array_unique(array_map('intval', $environmentIds)));
 
         $credentialId = $this->input('credential_id');
         if ($credentialId === null && ($entry?->platform() === PoolOs::Linux->slug() || $this->input('os') === (string) PoolOs::Linux->value)) {
@@ -62,6 +69,8 @@ class RunnerTemplateRequest extends FormRequest
         }
 
         $this->merge([
+            'environment_id' => $environmentIds[0] ?? null,
+            'environment_ids' => $environmentIds,
             'name' => $entry?->name(),
             'os' => $entry === null ? $this->input('os') : PoolOs::fromSlug($entry->platform())->value,
             'credential_id' => $credentialId,

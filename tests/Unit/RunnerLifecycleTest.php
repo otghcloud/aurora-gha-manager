@@ -146,6 +146,26 @@ class RunnerLifecycleTest extends TestCase
         $this->assertNull($this->environment->poolForLabels([]));
     }
 
+    public function test_a_pool_can_be_shared_with_another_environment(): void
+    {
+        $pool = $this->makePool(['self-hosted', 'linux', 'x64']);
+        $secondAccount = GitHubAccount::create([
+            'account_type' => 'organization',
+            'login' => 'second-account',
+            'github_token' => 'ghp_second',
+            'github_webhook_secret' => 'second-secret',
+        ]);
+        $secondEnvironment = Environment::create([
+            'name' => 'Second',
+            'slug' => 'second',
+            'github_account_id' => $secondAccount->id,
+        ]);
+
+        $pool->environments()->syncWithoutDetaching([$secondEnvironment->id]);
+
+        $this->assertTrue($secondEnvironment->poolForLabels(['self-hosted', 'linux'])?->is($pool));
+    }
+
     public function test_a_disabled_pool_never_matches(): void
     {
         $this->makePool(['self-hosted', 'linux'])->update(['enabled' => false]);

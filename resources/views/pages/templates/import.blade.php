@@ -45,7 +45,7 @@
 							<select class="form-select @error('runner_template_id') is-invalid @enderror" id="runner_template_id" name="runner_template_id" required>
 								<option value="">Select a configured template</option>
 								@foreach ($templates as $template)
-									<option value="{{ $template->id }}" @selected($selectedTemplateId == $template->id)>{{ $template->name }} ({{ $template->environment?->name ?? 'No environment' }})</option>
+									<option value="{{ $template->id }}" @selected($selectedTemplateId == $template->id)>{{ $template->name }} ({{ $template->environments->pluck('name')->join(', ') }})</option>
 								@endforeach
 							</select>
 							<small class="form-hint">Use the same definition as the original build. <a href="{{ route('templates.create') }}">Add a template definition</a> first if necessary.</small>

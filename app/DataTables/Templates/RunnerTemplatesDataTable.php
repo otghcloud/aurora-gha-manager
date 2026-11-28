@@ -36,7 +36,7 @@ class RunnerTemplatesDataTable extends DataTable
                 return $link.' <span class="badge bg-warning-lt ms-1" title="Update available: '.e($updateVersion).'">'
                     .'<i class="fa-solid fa-arrow-up me-1"></i>'.e($updateVersion).' available</span>';
             })
-            ->addColumn('environment', fn (RunnerTemplate $template): string => e($template->environment->name))
+            ->addColumn('environment', fn (RunnerTemplate $template): string => $template->environments->pluck('name')->join(', '))
             ->editColumn('os', fn (RunnerTemplate $template): string => $template->os->label())
             ->addColumn('proxmox_targets_count', fn (RunnerTemplate $template): int => $template->proxmox_targets_count)
             ->addColumn('actions', function (RunnerTemplate $template): string {
@@ -49,7 +49,7 @@ class RunnerTemplatesDataTable extends DataTable
 
                 return DataTableHelpers::actionsDropdown($actions);
             })
-            ->filterColumn('environment', fn (QueryBuilder $query, string $keyword) => $query->whereRelation('environment', 'name', 'like', "%{$keyword}%"))
+            ->filterColumn('environment', fn (QueryBuilder $query, string $keyword) => $query->whereRelation('environments', 'name', 'like', "%{$keyword}%"))
             ->rawColumns(['name', 'actions'])
             ->setRowId('id');
     }
@@ -59,7 +59,7 @@ class RunnerTemplatesDataTable extends DataTable
      */
     public function query(RunnerTemplate $model): QueryBuilder
     {
-        return $model->newQuery()->with('environment')->withCount([
+        return $model->newQuery()->with('environments')->withCount([
             'pools',
             'proxmoxTargets as proxmox_targets_count',
         ]);
@@ -84,7 +84,7 @@ class RunnerTemplatesDataTable extends DataTable
     {
         return [
             Column::make('name'),
-            Column::computed('environment'),
+            Column::computed('environment')->title('Environments'),
             Column::make('os')->title('OS')->width(100),
             Column::make('proxmox_targets_count')->title('Nodes')->width(90)->searchable(false),
             Column::make('pools_count')->title('Pools')->width(80)->searchable(false),

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Runners;
 
 use App\Enums\PoolOs;
 use App\Models\Credentials\Credential;
+use App\Models\Templates\RunnerTemplate;
 use App\Services\Builds\TemplateCatalog;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -81,6 +82,17 @@ class RunnerTemplateRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            if (! $validator->errors()->has('name') && ! $validator->errors()->has('environment_ids')) {
+                $template = $this->route('runnerTemplate');
+                $duplicate = RunnerTemplate::where('name', $this->input('name'))
+                    ->when($template !== null, fn ($query) => $query->where('runner_templates.id', '!=', $template->id))
+                    ->whereHas('environments', fn ($query) => $query->whereIn('environments.id', $this->input('environment_ids', [])))
+                    ->exists();
+                if ($duplicate) {
+                    $validator->errors()->add('name', 'A template with this name already exists in one of the selected environments.');
+                }
+            }
+
             $entry = app(TemplateCatalog::class)->entryForId($this->input('template_catalog_id'));
 
             if ($entry === null) {

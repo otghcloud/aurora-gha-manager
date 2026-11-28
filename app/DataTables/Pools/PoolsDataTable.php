@@ -22,7 +22,7 @@ class PoolsDataTable extends DataTable
     {
         return (new EloquentDataTable($query))
             ->editColumn('name', fn (Pool $pool): string => '<a href="'.route('pools.show', $pool).'">'.e($pool->name).'</a>')
-            ->addColumn('environment', fn (Pool $pool): string => e($pool->environment->name))
+            ->addColumn('environment', fn (Pool $pool): string => $pool->environments->pluck('name')->join(', '))
             ->addColumn('template', fn (Pool $pool): string => e($pool->runnerTemplate?->name ?? '—'))
             ->addColumn('labels', fn (Pool $pool): string => collect($pool->labels)
                 ->map(fn (string $label): string => '<span class="badge bg-blue-lt">'.e($label).'</span>')
@@ -36,7 +36,7 @@ class PoolsDataTable extends DataTable
                 ['type' => 'edit', 'href' => route('pools.edit', $pool)],
                 ['type' => 'delete', 'href' => route('pools.destroy', $pool)],
             ]))
-            ->filterColumn('environment', fn (QueryBuilder $query, string $keyword) => $query->whereRelation('environment', 'name', 'like', "%{$keyword}%"))
+            ->filterColumn('environment', fn (QueryBuilder $query, string $keyword) => $query->whereRelation('environments', 'name', 'like', "%{$keyword}%"))
             ->filterColumn('template', fn (QueryBuilder $query, string $keyword) => $query->whereRelation('runnerTemplate', 'name', 'like', "%{$keyword}%"))
             ->rawColumns(['name', 'labels', 'capacity', 'status', 'actions'])
             ->setRowId('id');
@@ -47,7 +47,7 @@ class PoolsDataTable extends DataTable
      */
     public function query(Pool $model): QueryBuilder
     {
-        return $model->newQuery()->with(['environment', 'runnerTemplate', 'proxmoxTargets']);
+        return $model->newQuery()->with(['environments', 'runnerTemplate', 'proxmoxTargets']);
     }
 
     /** Build the DataTable client configuration. */
@@ -69,7 +69,7 @@ class PoolsDataTable extends DataTable
     {
         return [
             Column::make('name'),
-            Column::computed('environment'),
+            Column::computed('environment')->title('Environments'),
             Column::computed('template'),
             Column::computed('labels')->searchable(false),
             Column::computed('capacity')->width(140),

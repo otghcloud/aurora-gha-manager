@@ -31,17 +31,19 @@ class RunnersWarmPoolsCommand extends Command
 
         $pools = Pool::query()
             ->where('enabled', true)
-            ->whereHas('environment', fn ($q) => $q->where('enabled', true))
+            ->whereHas('environments', fn ($q) => $q->where('environments.enabled', true)
+                ->when($this->option('environment'), fn ($q, $slug) => $q->where('environments.slug', $slug)))
             ->when($this->option('pool'), fn ($q, $name) => $q->where('name', $name))
-            ->when($this->option('environment'), fn ($q, $slug) => $q->whereRelation('environment', 'slug', $slug))
-            ->with(['environment', 'runnerTemplate', 'proxmoxTargets'])
+            ->with(['environments' => fn ($q) => $q->where('environments.enabled', true)
+                ->when($this->option('environment'), fn ($q, $slug) => $q->where('environments.slug', $slug)), 'runnerTemplate', 'proxmoxTargets'])
             ->get();
 
         $totalDispatched = 0;
 
         foreach ($pools as $pool) {
-            foreach ($pool->environments()->where('enabled', true)->get() as $environment) {
-                $dispatched = $this->evaluatePool($pool, $environment, $targetSelector);
+            $reserved = [];
+            foreach ($pool->environments as $environment) {
+                $dispatched = $this->evaluatePool($pool, $environment, $targetSelector, $reserved);
                 $totalDispatched += $dispatched;
             }
         }
@@ -55,7 +57,7 @@ class RunnersWarmPoolsCommand extends Command
         return self::SUCCESS;
     }
 
-    private function evaluatePool(Pool $pool, Environment $environment, TargetSelector $targetSelector): int
+    private function evaluatePool(Pool $pool, Environment $environment, TargetSelector $targetSelector, array &$reserved): int
     {
         $template = $pool->runnerTemplate;
         if ($template === null) {
@@ -79,9 +81,10 @@ class RunnersWarmPoolsCommand extends Command
         foreach ($targets as $target) {
             $needed = max(0, min(
                 $pool->minIdleRunnersOn($target) - $pool->idleAndSpawningRunnerCountOnForEnvironment($target, $environment),
-                $pool->availableCapacityOnForEnvironment($target, $environment),
+                $pool->availableCapacityOn($target) - ($reserved[$target->id] ?? 0),
             ));
             $dispatched += $this->dispatchFor($pool, $environment, $target, $needed);
+            $reserved[$target->id] = ($reserved[$target->id] ?? 0) + $needed;
         }
 
         return $dispatched;
@@ -103,9 +106,10 @@ class RunnersWarmPoolsCommand extends Command
 
         Log::info("Dispatched {$toSpawn} warm runner provisioning job(s) for pool {$pool->name}", [
             'pool' => $pool->name,
+            'environment' => $environment->slug,
             'target' => $target->slug,
             'min_idle_runners' => $pool->minIdleRunnersOn($target),
-            'current_idle_spawning' => $pool->idleAndSpawningRunnerCountOn($target),
+            'current_idle_spawning' => $pool->idleAndSpawningRunnerCountOnForEnvironment($target, $environment),
             'dispatched' => $toSpawn,
         ]);
 

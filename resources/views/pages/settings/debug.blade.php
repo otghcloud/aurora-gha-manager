@@ -179,7 +179,7 @@
 							@if ($pool->proxmoxTargets->isEmpty())
 								<tr>
 									<td><a href="{{ route('pools.show', $pool) }}">{{ $pool->name }}</a></td>
-									<td>{{ $pool->environment->name }}</td>
+									<td>{{ $pool->environments->pluck('name')->join(', ') }}</td>
 									<td class="text-secondary">No nodes assigned</td>
 									<td>0</td>
 									<td>{{ $pool->activeRunnerCount() }} / 0</td>
@@ -188,7 +188,7 @@
 								@foreach ($pool->proxmoxTargets as $target)
 									<tr>
 										<td><a href="{{ route('pools.show', $pool) }}">{{ $pool->name }}</a></td>
-										<td>{{ $pool->environment->name }}</td>
+										<td>{{ $pool->environments->pluck('name')->join(', ') }}</td>
 										<td>{{ $target->name }}</td>
 										<td>{{ $pool->minIdleRunnersOn($target) }}</td>
 										<td>{{ $pool->activeRunnerCountOn($target) }} / {{ $pool->maxConcurrentOn($target) }}</td>

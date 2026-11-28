@@ -55,7 +55,7 @@ class PoolController extends Controller
     /** Display a pool and its runner activity. */
     public function show(Pool $pool): View
     {
-        $pool->load(['environment', 'runnerTemplate', 'proxmoxTargets']);
+        $pool->load(['environments', 'runnerTemplate', 'proxmoxTargets']);
 
         return view('pages.pools.show', [
             'pool' => $pool,
@@ -101,7 +101,7 @@ class PoolController extends Controller
      */
     private function formData(Pool $pool): array
     {
-        $templates = RunnerTemplate::with('environment')->orderBy('name')->get();
+        $templates = RunnerTemplate::with('environments')->orderBy('name')->get();
 
         return [
             'pool' => $pool,

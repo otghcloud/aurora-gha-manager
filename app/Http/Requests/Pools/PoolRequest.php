@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Pools;
 
+use App\Models\Pools\Pool;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -55,6 +56,17 @@ class PoolRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                if (! $validator->errors()->has('name') && ! $validator->errors()->has('environment_ids')) {
+                    $pool = $this->route('pool');
+                    $duplicate = Pool::where('name', $this->input('name'))
+                        ->when($pool !== null, fn ($query) => $query->where('pools.id', '!=', $pool->id))
+                        ->whereHas('environments', fn ($query) => $query->whereIn('environments.id', $this->input('environment_ids', [])))
+                        ->exists();
+                    if ($duplicate) {
+                        $validator->errors()->add('name', 'A pool with this name already exists in one of the selected environments.');
+                    }
+                }
+
                 if ($validator->errors()->isEmpty() && $this->nodeLimits() === []) {
                     $validator->errors()->add('nodes', 'Select at least one node for this pool and give it a warm pool and concurrency limit.');
                 }

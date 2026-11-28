@@ -32,7 +32,7 @@
 						<div class="card-header d-flex align-items-start justify-content-between gap-2">
 							<div>
 								<h3 class="card-title mb-1">{{ $template->name }}</h3>
-								<div class="text-secondary small">{{ $template->environment->name }}</div>
+								<div class="text-secondary small">{{ $template->environments->pluck('name')->join(', ') }}</div>
 							</div>
 							<span class="badge bg-blue-lt">{{ $template->os->label() }}</span>
 						</div>

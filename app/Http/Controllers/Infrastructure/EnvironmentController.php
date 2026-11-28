@@ -8,6 +8,8 @@ use App\Http\Requests\Infrastructure\EnvironmentRequest;
 use App\Models\GitHub\GitHubAccount;
 use App\Models\Infrastructure\Environment;
 use App\Models\Infrastructure\ProxmoxTarget;
+use App\Models\Pools\Pool;
+use App\Models\Templates\RunnerTemplate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -76,6 +78,20 @@ class EnvironmentController extends Controller
     /** Delete an environment and its dependent configuration. */
     public function destroy(Environment $environment): RedirectResponse
     {
+        $ownsSharedPools = Pool::where('environment_id', $environment->id)
+            ->whereHas('environments', fn ($query) => $query->where('environments.id', '!=', $environment->id))
+            ->exists();
+        $ownsSharedTemplates = RunnerTemplate::where('environment_id', $environment->id)
+            ->where(fn ($query) => $query
+                ->whereHas('environments', fn ($query) => $query->where('environments.id', '!=', $environment->id))
+                ->orWhereHas('pools.environments', fn ($query) => $query->where('environments.id', '!=', $environment->id)))
+            ->exists();
+
+        if ($ownsSharedPools || $ownsSharedTemplates) {
+            return redirect()->route('environments.index')->with('error',
+                'This environment owns pools or templates used by other environments. Reassign those resources before deleting it.');
+        }
+
         $environment->delete();
 
         return redirect()

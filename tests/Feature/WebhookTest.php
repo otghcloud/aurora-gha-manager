@@ -93,6 +93,37 @@ class WebhookTest extends TestCase
         Queue::assertPushed(ProvisionRunnerJob::class);
     }
 
+    public function test_shared_pool_does_not_assign_a_different_accounts_idle_runner(): void
+    {
+        Queue::fake();
+        $account = GitHubAccount::create([
+            'account_type' => 'organization', 'login' => 'second',
+            'github_token' => 'token', 'github_webhook_secret' => self::SECRET,
+        ]);
+        $environment = Environment::create(['name' => 'Second', 'slug' => 'second', 'github_account_id' => $account->id]);
+        $this->pool->environments()->attach($environment);
+        $runner = Runner::create([
+            'environment_id' => $this->environment->id,
+            'proxmox_target_id' => $this->target->id,
+            'pool_id' => $this->pool->id,
+            'vmid' => 9000,
+            'runner_name' => 'gha-original-account',
+            'state' => RunnerState::Idle,
+            'state_changed_at' => now(),
+        ]);
+        $body = json_encode($this->queuedJob(), JSON_THROW_ON_ERROR);
+
+        $this->call('POST', '/webhook/'.$account->webhook_id, server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_GITHUB_EVENT' => 'workflow_job',
+            'HTTP_X_GITHUB_DELIVERY' => 'second-delivery',
+            'HTTP_X_HUB_SIGNATURE_256' => 'sha256='.hash_hmac('sha256', $body, self::SECRET),
+        ], content: $body)->assertStatus(202)->assertJson(['status' => 'queued']);
+
+        $this->assertNull($runner->fresh()->workflow_job_id);
+        Queue::assertPushed(ProvisionRunnerJob::class, fn (ProvisionRunnerJob $job): bool => $job->environmentId === $environment->id && $job->poolId === $this->pool->id);
+    }
+
     public function test_a_tampered_signature_is_rejected_before_the_payload_is_read(): void
     {
         Queue::fake();

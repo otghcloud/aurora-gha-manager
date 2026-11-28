@@ -3,6 +3,7 @@
 namespace App\Console\Commands\Runners;
 
 use App\Jobs\ProvisionRunnerJob;
+use App\Models\Infrastructure\Environment;
 use App\Models\Infrastructure\ProxmoxTarget;
 use App\Models\Pools\Pool;
 use App\Services\Provisioning\TargetSelector;
@@ -54,7 +55,7 @@ class RunnersWarmPoolsCommand extends Command
         return self::SUCCESS;
     }
 
-    private function evaluatePool(Pool $pool, \App\Models\Infrastructure\Environment $environment, TargetSelector $targetSelector): int
+    private function evaluatePool(Pool $pool, Environment $environment, TargetSelector $targetSelector): int
     {
         $template = $pool->runnerTemplate;
         if ($template === null) {
@@ -86,7 +87,7 @@ class RunnersWarmPoolsCommand extends Command
         return $dispatched;
     }
 
-    private function dispatchFor(Pool $pool, \App\Models\Infrastructure\Environment $environment, ProxmoxTarget $target, int $toSpawn): int
+    private function dispatchFor(Pool $pool, Environment $environment, ProxmoxTarget $target, int $toSpawn): int
     {
         if ($toSpawn <= 0) {
             return 0;

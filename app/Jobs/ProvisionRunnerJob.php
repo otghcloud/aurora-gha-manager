@@ -67,6 +67,7 @@ class ProvisionRunnerJob implements ShouldQueue
                 'environment' => $environment->slug,
                 'pool' => $pool->id,
             ]);
+
             return;
         }
 

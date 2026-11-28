@@ -44,7 +44,7 @@ class DebugController extends Controller
             'buildCount' => ImageBuild::query()->count(),
             'webhookDeliveryCount' => WebhookDelivery::query()->count(),
             'workflowJobCount' => WorkflowJob::query()->count(),
-            'pools' => Pool::with(['environment', 'proxmoxTargets'])->orderBy('name')->get(),
+            'pools' => Pool::with(['environments', 'proxmoxTargets'])->orderBy('name')->get(),
         ]);
     }
 

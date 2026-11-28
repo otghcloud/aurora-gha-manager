@@ -41,7 +41,7 @@ class RunnerTemplateImportController extends Controller
 
         return view('pages.templates.import', [
             'targets' => ProxmoxTarget::orderBy('name')->get(),
-            'templates' => RunnerTemplate::with('environment')->orderBy('name')->get(),
+            'templates' => RunnerTemplate::with('environments')->orderBy('name')->get(),
             'selectedTemplateId' => old('runner_template_id', $data['runner_template_id'] ?? null),
             'target' => $target,
             'storages' => $storages,

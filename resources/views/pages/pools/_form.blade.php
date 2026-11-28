@@ -25,7 +25,7 @@
 					<option value="">Select a template</option>
 					@foreach ($templates as $template)
 						<option value="{{ $template->id }}" @selected(old('runner_template_id', $pool->runner_template_id) == $template->id)>
-							{{ $template->name }} ({{ $template->environment->name }})
+							{{ $template->name }} ({{ $template->environments->pluck('name')->join(', ') }})
 						</option>
 					@endforeach
 				</select>

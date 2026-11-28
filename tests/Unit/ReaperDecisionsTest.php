@@ -155,6 +155,51 @@ class ReaperDecisionsTest extends TestCase
         $this->assertDatabaseMissing('runners', ['vmid' => 901]);
     }
 
+    public function test_reconciliation_adopts_a_vm_using_a_shared_pool(): void
+    {
+        $account = GitHubAccount::create([
+            'account_type' => 'organization', 'login' => 'second',
+            'github_token' => 'token', 'github_webhook_secret' => 'secret',
+        ]);
+        $environment = Environment::create(['name' => 'Second', 'slug' => 'second', 'github_account_id' => $account->id]);
+        $this->pool->environments()->attach($environment);
+        $proxmox = $this->createMock(ProxmoxClient::class);
+        $proxmox->method('clusterVms')->willReturn([
+            901 => ['vmid' => 901, 'name' => 'gha-second', 'tags' => ProxmoxClient::MANAGED_TAG],
+        ]);
+        $proxmox->method('config')->willReturn(['description' => json_encode([
+            'runner_name' => 'gha-second', 'pool' => $this->pool->name, 'environment' => $environment->slug,
+        ], JSON_THROW_ON_ERROR)]);
+        $proxmox->expects($this->never())->method('destroy');
+        $reaper = new Reaper($environment, $this->target, $proxmox, $this->createMock(GitHubClient::class), $this->createMock(Provisioner::class));
+
+        $this->assertSame(1, $reaper->reconcile());
+        $this->assertDatabaseHas('runners', ['vmid' => 901, 'environment_id' => $environment->id, 'pool_id' => $this->pool->id]);
+    }
+
+    public function test_reconciliation_does_not_inspect_a_tracked_vm_from_another_environment(): void
+    {
+        $account = GitHubAccount::create([
+            'account_type' => 'organization', 'login' => 'second',
+            'github_token' => 'token', 'github_webhook_secret' => 'secret',
+        ]);
+        $environment = Environment::create(['name' => 'Second', 'slug' => 'second', 'github_account_id' => $account->id]);
+        Runner::create([
+            'environment_id' => $environment->id, 'proxmox_target_id' => $this->target->id,
+            'pool_id' => $this->pool->id, 'vmid' => 901, 'runner_name' => 'gha-second',
+            'state' => RunnerState::Spawning, 'state_changed_at' => now(),
+        ]);
+        $proxmox = $this->createMock(ProxmoxClient::class);
+        $proxmox->method('clusterVms')->willReturn([
+            901 => ['vmid' => 901, 'name' => 'gha-second', 'tags' => ProxmoxClient::MANAGED_TAG],
+        ]);
+        $proxmox->expects($this->never())->method('config');
+        $proxmox->expects($this->never())->method('destroy');
+        $reaper = new Reaper($this->environment, $this->target, $proxmox, $this->createMock(GitHubClient::class), $this->createMock(Provisioner::class));
+
+        $this->assertSame(0, $reaper->reconcile());
+    }
+
     public function test_a_vm_in_the_template_range_is_never_reconciled(): void
     {
         $proxmox = $this->createMock(ProxmoxClient::class);

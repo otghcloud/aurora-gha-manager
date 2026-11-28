@@ -53,8 +53,8 @@
 					<div class="card-header"><h3 class="card-title">Details</h3></div>
 					<div class="card-body">
 						<dl class="row mb-0">
-							<dt class="col-5">Environment</dt>
-							<dd class="col-7"><a href="{{ route('environments.show', $template->environment) }}">{{ $template->environment->name }}</a></dd>
+							<dt class="col-5">Environments</dt>
+							<dd class="col-7">@foreach ($template->environments as $environment)<a href="{{ route('environments.show', $environment) }}">{{ $environment->name }}</a>@if (! $loop->last), @endif @endforeach</dd>
 							<dt class="col-5">OS</dt>
 							<dd class="col-7">{{ $catalogEntry?->platform() ?? 'Unknown' }}</dd>
 							<dt class="col-5">Build target</dt>

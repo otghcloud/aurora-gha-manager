@@ -129,7 +129,7 @@ class WebhookController extends Controller
         }
 
         // A warm/idle runner can take this job as-is; GitHub will route it there without our help.
-        if ($this->reserveIdleRunner($pool, (int) $jobId)) {
+        if ($this->reserveIdleRunner($environment, $pool, (int) $jobId)) {
             return 'assigned to idle runner';
         }
 
@@ -155,10 +155,11 @@ class WebhookController extends Controller
      * wins via WorkflowJobRecorder::assignRunner(), which releases this reservation if it guessed
      * wrong.
      */
-    private function reserveIdleRunner(Pool $pool, int $jobId): bool
+    private function reserveIdleRunner(Environment $environment, Pool $pool, int $jobId): bool
     {
-        return (bool) Cache::lock("pool-idle:{$pool->id}", 10)->block(5, fn () => DB::transaction(function () use ($pool, $jobId): bool {
+        return (bool) Cache::lock("pool-idle:{$pool->id}", 10)->block(5, fn () => DB::transaction(function () use ($environment, $pool, $jobId): bool {
             $runner = Runner::where('pool_id', $pool->id)
+                ->where('environment_id', $environment->id)
                 ->where('state', RunnerState::Idle->value)
                 ->whereNull('workflow_job_id')
                 ->oldest('state_changed_at')

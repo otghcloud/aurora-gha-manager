@@ -5,7 +5,6 @@ namespace App\Services\Provisioning;
 use App\Enums\RunnerState;
 use App\Models\Infrastructure\Environment;
 use App\Models\Infrastructure\ProxmoxTarget;
-use App\Models\Pools\Pool;
 use App\Models\Runners\Runner;
 use App\Services\GitHub\GitHubClient;
 use App\Services\GitHub\GitHubRunner;
@@ -147,7 +146,7 @@ class Reaper
             }
         }
 
-        $known = $this->trackedRunners()->pluck('vmid')->flip();
+        $known = Runner::whereNot('state', RunnerState::Destroyed->value)->pluck('vmid')->flip();
 
         foreach ($vms as $vmid => $vm) {
             if (isset($known[$vmid]) || $this->isTemplateVmid($vmid) || ! $this->isManaged($vm)) {
@@ -215,7 +214,7 @@ class Reaper
             return false;
         }
 
-        $pool = Pool::where('environment_id', $this->environment->id)->where('name', $poolName)->first();
+        $pool = $this->environment->pools()->where('pools.name', $poolName)->first();
 
         $runner = Runner::create([
             'environment_id' => $this->environment->id,

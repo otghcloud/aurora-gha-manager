@@ -103,6 +103,39 @@ class RunnerTemplateMappingTest extends TestCase
         $this->assertSame(160, $mapping->build_disk_gb);
     }
 
+    public function test_template_saves_all_selected_environments(): void
+    {
+        app(SettingsRepository::class)->set('installed_at', now()->toIso8601String());
+        $this->actingAs(User::factory()->create());
+        $account = GitHubAccount::create(['account_type' => 'organization', 'login' => 'first', 'github_token' => 'token', 'github_webhook_secret' => 'secret']);
+        $otherAccount = GitHubAccount::create(['account_type' => 'organization', 'login' => 'second', 'github_token' => 'token', 'github_webhook_secret' => 'secret']);
+        $first = Environment::create(['name' => 'First', 'slug' => 'first', 'github_account_id' => $account->id]);
+        $second = Environment::create(['name' => 'Second', 'slug' => 'second', 'github_account_id' => $otherAccount->id]);
+
+        $this->post(route('templates.store'), [
+            'environment_ids' => [$first->id],
+            'template_catalog_id' => 'ubuntu-24.04',
+        ])->assertSessionHasNoErrors();
+
+        $template = RunnerTemplate::firstOrFail();
+        $this->put(route('templates.update', $template), [
+            'environment_ids' => [$first->id, $second->id],
+            'template_catalog_id' => 'ubuntu-24.04',
+        ])->assertSessionHasNoErrors();
+        $template->refresh();
+        $this->assertEqualsCanonicalizing([$first->id, $second->id], $template->environments->pluck('id')->all());
+        $this->get(route('templates.index'))->assertOk()->assertSee('First, Second');
+        $this->get(route('templates.show', $template))->assertOk()->assertSee('First')->assertSee('Second');
+        $this->get(route('environments.show', $second))->assertOk()->assertSee('Ubuntu 24.04');
+
+        $thirdAccount = GitHubAccount::create(['account_type' => 'organization', 'login' => 'third', 'github_token' => 'token', 'github_webhook_secret' => 'secret']);
+        $third = Environment::create(['name' => 'Third', 'slug' => 'third', 'github_account_id' => $thirdAccount->id]);
+        $this->post(route('templates.store'), [
+            'environment_ids' => [$third->id, $second->id],
+            'template_catalog_id' => 'ubuntu-24.04',
+        ])->assertSessionHasErrors('name');
+    }
+
     public function test_template_create_page_renders_with_available_nodes(): void
     {
         app(SettingsRepository::class)->set('installed_at', now()->toIso8601String());

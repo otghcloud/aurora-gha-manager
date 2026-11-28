@@ -12,6 +12,8 @@ use App\Models\Pools\Pool;
 use App\Models\Runners\Runner;
 use App\Models\Templates\RunnerTemplate;
 use App\Models\User;
+use App\Services\Provisioning\EnvironmentServices;
+use App\Services\Provisioning\Provisioner;
 use App\Services\SettingsRepository;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -79,6 +81,129 @@ class WarmPoolsTest extends TestCase
         ]))->assertRedirect();
 
         $this->assertSame(3, $pool->fresh()->minIdleRunnersOn($this->target));
+    }
+
+    public function test_shared_pool_and_template_are_visible_in_both_environments(): void
+    {
+        $account = GitHubAccount::create([
+            'account_type' => 'organization', 'login' => 'second',
+            'github_token' => 'token', 'github_webhook_secret' => 'secret',
+        ]);
+        $second = Environment::create(['name' => 'Second', 'slug' => 'second', 'github_account_id' => $account->id]);
+        $this->template->environments()->attach($second);
+        $payload = $this->formPayload('shared-pool', [
+            $this->target->id => ['enabled' => '1', 'min_idle_runners' => 1, 'max_concurrent' => 4],
+        ]);
+        $payload['environment_ids'] = [$this->environment->id];
+
+        $this->post(route('pools.store'), $payload)->assertSessionHasNoErrors();
+        $pool = Pool::where('name', 'shared-pool')->firstOrFail();
+        $payload['environment_ids'] = [$this->environment->id, $second->id];
+        $this->put(route('pools.update', $pool), $payload)->assertSessionHasNoErrors();
+        $pool->refresh();
+        $this->assertTrue($second->poolForLabels(['self-hosted', 'linux'])->is($pool));
+        $this->assertCount(2, $pool->environments);
+
+        foreach ([$this->environment, $second] as $environment) {
+            $this->get(route('environments.show', $environment))->assertOk()->assertSee('shared-pool')->assertSee('ubuntu2404');
+        }
+        $this->get(route('templates.index'))->assertOk()->assertSee('Production, Second');
+        $this->get(route('templates.show', $this->template))->assertOk()->assertSee('Production')->assertSee('Second');
+        $this->get(route('pools.show', $pool))->assertOk()->assertSee('Production')->assertSee('Second');
+
+        $this->getJson(route('pools.index').'?draw=1&start=0&length=10', ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->assertJsonPath('data.0.environment', 'Production, Second');
+        $response = $this->getJson(route('environments.index').'?draw=1&start=0&length=10', ['X-Requested-With' => 'XMLHttpRequest'])->assertOk();
+        $rows = collect($response->json('data'))->keyBy('id');
+        $this->assertEquals(1, $rows[$second->id]['pools_count']);
+        $this->assertEquals(1, $rows[$second->id]['runner_templates_count']);
+        $dashboard = $this->get(route('dashboard'))->assertOk()->viewData('environments')->keyBy('id');
+        $this->assertEquals(1, $dashboard[$second->id]->pools_count);
+        $this->assertEquals(1, $dashboard[$second->id]->runner_templates_count);
+        $this->assertEquals(1, $dashboard[$second->id]->proxmox_targets_count);
+
+        $this->delete(route('environments.destroy', $this->environment))->assertSessionHas('error');
+        $this->assertDatabaseHas('runner_templates', ['id' => $this->template->id]);
+        $this->assertDatabaseHas('pools', ['id' => $pool->id]);
+    }
+
+    public function test_shared_warm_pool_respects_environment_filter_and_global_capacity(): void
+    {
+        Queue::fake();
+        $account = GitHubAccount::create([
+            'account_type' => 'organization', 'login' => 'second',
+            'github_token' => 'token', 'github_webhook_secret' => 'secret',
+        ]);
+        $second = Environment::create(['name' => 'Second', 'slug' => 'second', 'github_account_id' => $account->id]);
+        $pool = $this->makePool('shared-warm', [
+            $this->target->id => ['min_idle_runners' => 1, 'max_concurrent' => 2],
+        ]);
+        $pool->environments()->attach($second);
+        $this->makeRunner($pool, 901, RunnerState::Idle);
+
+        $this->artisan('runners:warm-pools', ['--environment' => 'second'])->assertExitCode(0);
+        Queue::assertPushed(ProvisionRunnerJob::class, 1);
+        Queue::assertPushed(ProvisionRunnerJob::class, fn (ProvisionRunnerJob $job): bool => $job->environmentId === $second->id);
+
+        $this->environment->update(['enabled' => false]);
+        $this->artisan('runners:warm-pools', ['--environment' => 'second'])->assertExitCode(0);
+        Queue::assertPushed(ProvisionRunnerJob::class, 2);
+    }
+
+    public function test_shared_warm_pool_does_not_dispatch_beyond_its_total_capacity(): void
+    {
+        Queue::fake();
+        $account = GitHubAccount::create([
+            'account_type' => 'organization', 'login' => 'second',
+            'github_token' => 'token', 'github_webhook_secret' => 'secret',
+        ]);
+        $second = Environment::create(['name' => 'Second', 'slug' => 'second', 'github_account_id' => $account->id]);
+        $pool = $this->makePool('shared-warm', [
+            $this->target->id => ['min_idle_runners' => 2, 'max_concurrent' => 2],
+        ]);
+        $pool->environments()->attach($second);
+
+        $this->artisan('runners:warm-pools')->assertExitCode(0);
+        Queue::assertPushed(ProvisionRunnerJob::class, 2);
+    }
+
+    public function test_pool_name_cannot_collide_in_a_secondary_environment(): void
+    {
+        $account = GitHubAccount::create([
+            'account_type' => 'organization', 'login' => 'second',
+            'github_token' => 'token', 'github_webhook_secret' => 'secret',
+        ]);
+        $second = Environment::create(['name' => 'Second', 'slug' => 'second', 'github_account_id' => $account->id]);
+        $this->makePool('duplicate', [$this->target->id => ['min_idle_runners' => 0, 'max_concurrent' => 2]]);
+        $payload = $this->formPayload('duplicate', [
+            $this->target->id => ['enabled' => '1', 'min_idle_runners' => 0, 'max_concurrent' => 2],
+        ]);
+        $payload['environment_ids'] = [$second->id, $this->environment->id];
+
+        $this->post(route('pools.store'), $payload)->assertSessionHasErrors('name');
+    }
+
+    public function test_manual_spawn_requires_and_uses_the_selected_environment_for_a_shared_pool(): void
+    {
+        $account = GitHubAccount::create([
+            'account_type' => 'organization', 'login' => 'second',
+            'github_token' => 'token', 'github_webhook_secret' => 'secret',
+        ]);
+        $second = Environment::create(['name' => 'Second', 'slug' => 'second', 'github_account_id' => $account->id]);
+        $pool = $this->makePool('shared-manual', [
+            $this->target->id => ['min_idle_runners' => 0, 'max_concurrent' => 2],
+        ]);
+        $pool->environments()->attach($second);
+
+        $this->artisan('runners:spawn', ['pool' => 'shared-manual'])->assertExitCode(1);
+        $provisioner = $this->mock(Provisioner::class);
+        $provisioner->shouldReceive('spawn')->once()->andReturn(new Runner(['vmid' => 901, 'runner_name' => 'gha-test']));
+        $services = $this->mock(EnvironmentServices::class);
+        $services->shouldReceive('provisioner')->once()
+            ->with(\Mockery::on(fn (Environment $environment): bool => $environment->is($second)))
+            ->andReturn($provisioner);
+
+        $this->artisan('runners:spawn', ['pool' => 'shared-manual', '--environment' => 'second'])->assertExitCode(0);
     }
 
     public function test_pool_forms_use_os_slugs_to_look_up_template_label_presets(): void

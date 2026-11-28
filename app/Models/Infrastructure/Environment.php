@@ -38,10 +38,10 @@ class Environment extends Model
         ];
     }
 
-    /** @return HasMany<RunnerTemplate, $this> Environment templates. */
-    public function runnerTemplates(): HasMany
+    /** @return BelongsToMany<RunnerTemplate, $this> Environment templates. */
+    public function runnerTemplates(): BelongsToMany
     {
-        return $this->hasMany(RunnerTemplate::class);
+        return $this->belongsToMany(RunnerTemplate::class, 'environment_runner_template')->withTimestamps();
     }
 
     /** @return BelongsTo<GitHubAccount, $this> Connected GitHub account. */
@@ -50,24 +50,22 @@ class Environment extends Model
         return $this->belongsTo(GitHubAccount::class, 'github_account_id');
     }
 
-    /** @return HasMany<Pool, $this> Runner pools. */
-    public function pools(): HasMany
+    /** @return BelongsToMany<Pool, $this> Runner pools. */
+    public function pools(): BelongsToMany
     {
-        return $this->hasMany(Pool::class);
+        return $this->belongsToMany(Pool::class, 'environment_pool')->withTimestamps();
     }
 
     /** @return BelongsToMany<RunnerTemplate, $this> Templates shared with this environment. */
     public function sharedRunnerTemplates(): BelongsToMany
     {
-        return $this->belongsToMany(RunnerTemplate::class, 'environment_runner_template')
-            ->withTimestamps();
+        return $this->runnerTemplates();
     }
 
     /** @return BelongsToMany<Pool, $this> Pools shared with this environment. */
     public function sharedPools(): BelongsToMany
     {
-        return $this->belongsToMany(Pool::class, 'environment_pool')
-            ->withTimestamps();
+        return $this->pools();
     }
 
     /** @return HasMany<Runner, $this> Tracked runners. */
@@ -127,7 +125,7 @@ class Environment extends Model
         }
 
         return $this->sharedPools()
-            ->where('enabled', true)
+            ->where('pools.enabled', true)
             ->get()
             ->filter(function (Pool $pool) use ($wanted): bool {
                 $available = array_map('strtolower', $pool->labels);

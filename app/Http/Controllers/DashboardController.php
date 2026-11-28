@@ -26,8 +26,8 @@ class DashboardController extends Controller
             ->addSelect([
                 'proxmox_targets_count' => ProxmoxTarget::selectRaw('COUNT(DISTINCT pool_proxmox_target.proxmox_target_id)')
                     ->join('pool_proxmox_target', 'proxmox_targets.id', '=', 'pool_proxmox_target.proxmox_target_id')
-                    ->join('pools', 'pool_proxmox_target.pool_id', '=', 'pools.id')
-                    ->whereColumn('pools.environment_id', '=', 'environments.id'),
+                    ->join('environment_pool', 'pool_proxmox_target.pool_id', '=', 'environment_pool.pool_id')
+                    ->whereColumn('environment_pool.environment_id', '=', 'environments.id'),
             ])
             ->orderBy('name')
             ->get();

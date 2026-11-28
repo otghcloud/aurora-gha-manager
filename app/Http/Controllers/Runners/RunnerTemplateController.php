@@ -44,7 +44,7 @@ class RunnerTemplateController extends Controller
         }
 
         $templates = RunnerTemplate::query()
-            ->with(['environment', 'pools', 'targetMappings'])
+            ->with(['environments', 'pools', 'targetMappings'])
             ->withCount('pools')
             ->orderBy('name')
             ->get();
@@ -93,7 +93,7 @@ class RunnerTemplateController extends Controller
     public function show(RunnerTemplate $runnerTemplate): View
     {
         $runnerTemplate->load([
-            'environment',
+            'environments',
             'pools.proxmoxTargets',
             'imageBuilds' => fn ($query) => $query->orderByDesc('id'),
             'imageBuilds.proxmoxTarget',

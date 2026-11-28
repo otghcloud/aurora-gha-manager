@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Shared environments
+
+- Shared templates and pools now appear under every selected environment, including
+  their counts and details. Runner assignment stays within the job's GitHub
+  environment. Warm-runner minimums apply per environment, while each pool's
+  per-node maximum remains shared across environments.
+- Use `runners:spawn <pool> --environment=<slug>` to choose an environment for a
+  shared pool. Remove an environment from shared resources before deleting it if
+  it owns them; this prevents deleting configuration used by other environments.
+
 ### PHP support
 
 - PHP 8.3 is no longer tested or supported by first-party PHP packages. Plugin
